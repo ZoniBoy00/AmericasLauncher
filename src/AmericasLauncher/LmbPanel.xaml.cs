@@ -78,6 +78,27 @@ public partial class LmbPanel : UserControl
         _ => "series-s.cmd"
     };
 
+    /// <summary>The profile name larp-launcher.exe (the new package layout) takes in --profile for each console.</summary>
+    internal static string ProfileFor(string selection) => selection switch
+    {
+        "X" => "Series X",
+        "PS5P" => "PS5 Pro",
+        "HEPC" => "High-End PC",
+        _ => "Series S"
+    };
+
+    /// <summary>
+    /// What starts the game for a console: the .cmd script of the old layout, or larp-launcher.exe --play --profile
+    /// for the new one. Null when the file is missing (not installed).
+    /// </summary>
+    internal static (string Path, string Args)? LaunchCommand(string selection)
+    {
+        if (LmbService.IsModern)
+            return (LmbService.LauncherExe, $"--play --profile \"{ProfileFor(selection)}\"");
+        var script = Path.Combine(LmbService.Root, ScriptFor(selection));
+        return File.Exists(script) ? (script, "") : null;
+    }
+
     internal static string LabelFor(string selection) => selection switch
     {
         "X" => "Series X",
@@ -164,8 +185,17 @@ public partial class LmbPanel : UserControl
     {
         Say($"Installing v{release.Version}...");
         await LmbService.InstallAsync(_http, release, Say);
-        Say($"Installed v{release.Version}. Configure opens now.");
         var game = _gameFolder();
+        if (release.Modern)
+        {
+            // The new package has no configure.cmd: larp-launcher.exe finds its game folder itself, game-dir.txt is the hint.
+            Say($"Installed v{release.Version} in {LmbService.Root}.");
+            if (!string.IsNullOrWhiteSpace(game) && Directory.Exists(game))
+                LmbService.WriteGameDir(game);
+            Say("The first launch rebuilds the shaders once and takes a long time. NVIDIA cards ask for administrator rights once.");
+            return;
+        }
+        Say($"Installed v{release.Version}. Configure opens now.");
         if (string.IsNullOrWhiteSpace(game) || !Directory.Exists(game))
         {
             LocBox.Show("Set your Game Folder in the launcher settings first.", "Larp More Better", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -194,14 +224,13 @@ public partial class LmbPanel : UserControl
 
     private void Launch_Click(object sender, RoutedEventArgs e) => _ = Run(async () =>
     {
-        var script = Path.Combine(LmbService.Root, ScriptFor(_selection));
-        if (!File.Exists(script))
+        if (LaunchCommand(_selection) is not { } cmd)
         {
             LocBox.Show("Install Larp More Better first.", "Larp More Better", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         Say("Launching " + LabelFor(_selection) + "...");
-        var code = await LmbProcess.RunAsync(script, "", LmbService.Root, Say, "The game has closed.");
+        var code = await LmbProcess.RunAsync(cmd.Path, cmd.Args, LmbService.Root, Say, "The game has closed.");
         Say(code == 0 ? "Launch finished." : $"Launch ended with exit code {code}.");
     });
 

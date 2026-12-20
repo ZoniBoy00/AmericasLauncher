@@ -308,15 +308,15 @@ public partial class MainWindow
     private async Task PlayLmbFromCommandLineAsync()
     {
         var selection = _argConsole switch { "x" => "X", "s" => "S", "ps5p" => "PS5P", "hepc" => "HEPC", _ => LmbPanel.LmbSelection() };
-        var script = Path.Combine(LmbService.Root, LmbPanel.ScriptFor(selection));
-        if (!LmbService.IsInstalled || !File.Exists(script))
+        var command = LmbPanel.LaunchCommand(selection);
+        if (!LmbService.IsInstalled || command is not { } cmd)
         {
             CommandLineProblem("Larp More Better is not installed. Install it on the Larp Based page first.");
             return;
         }
         _argGameStarted = true;
         Log($"Launching Larp More Better ({LmbPanel.LabelFor(selection)}).");
-        var code = await LmbProcess.RunAsync(script, "", LmbService.Root, Log, "The game has closed.");
+        var code = await LmbProcess.RunAsync(cmd.Path, cmd.Args, LmbService.Root, Log, "The game has closed.");
         Log(code == 0 ? "Larp More Better: launch finished." : $"Larp More Better: launch ended with exit code {code}.");
         CommandLineGameEnded();
     }
